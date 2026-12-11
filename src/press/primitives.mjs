@@ -4,6 +4,17 @@ export const tags = Object.freeze({
   figures: '图表'
 })
 
+export const kinds = Object.freeze({
+  essay: '文字',
+  specimen: '图样',
+  table: '表格',
+  fold: '折页'
+})
+
+export function kindLabel(kind) {
+  return kinds[kind] ?? kind
+}
+
 export function el(document, tag, options = {}) {
   const node = document.createElement(tag)
   if (options.className) node.className = options.className

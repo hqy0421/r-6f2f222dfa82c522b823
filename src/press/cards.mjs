@@ -113,6 +113,15 @@ function renderEditorialFields(document, card) {
   return block
 }
 
+export function carryEditorialState(from, to) {
+  const note = from.querySelector('[data-note]')
+  const read = from.querySelector('[data-read]')
+  const nextNote = to.querySelector('[data-note]')
+  const nextRead = to.querySelector('[data-read]')
+  if (note && nextNote) nextNote.value = note.value
+  if (read && nextRead) nextRead.checked = read.checked
+}
+
 export function renderCard(document, card) {
   const node = el(document, 'article', {
     className: 'proof-card proof-card--' + card.tone,

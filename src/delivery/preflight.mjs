@@ -2,14 +2,21 @@ import { indexCards } from '../manuscript/edition.mjs'
 import { mutationCost } from '../measure/mutations.mjs'
 import { pressLimit } from '../measure/compare.mjs'
 import { readLayout } from '../measure/layout.mjs'
+import { kindLabel } from '../press/primitives.mjs'
 
 export function signoffList(desk, edition) {
   const known = indexCards(edition)
-  return Array.from(desk.signoffs.values(), proof => ({
-    ...proof,
-    accepted: known.has(proof.id),
-    current: known.get(proof.id)?.card.title ?? null
-  }))
+  return Array.from(desk.signoffs.values(), proof => {
+    const current = known.get(proof.id)?.card ?? null
+    const status = !current ? 'removed' : current.kind !== proof.kind ? 'retype' : 'valid'
+    return {
+      ...proof,
+      status,
+      accepted: status === 'valid',
+      current: current?.title ?? null,
+      currentKind: current?.kind ?? null
+    }
+  })
 }
 
 export function pressCheck(desk, edition, report) {
@@ -25,8 +32,14 @@ export function pressCheck(desk, edition, report) {
     }
   }
   for (const item of signoffs) {
-    if (!item.accepted) {
+    if (item.status === 'removed') {
       causes.push({ category: '签核', text: item.title + ' 已移出印版，需撤回签核。' })
+    } else if (item.status === 'retype') {
+      causes.push({
+        category: '签核',
+        text: item.title + ' 已换型（' + kindLabel(item.kind) + ' → ' + kindLabel(item.currentKind) +
+          '），旧签核待重签。'
+      })
     }
   }
   return {

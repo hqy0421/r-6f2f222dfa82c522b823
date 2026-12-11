@@ -1,4 +1,4 @@
-import { action, el } from '../press/primitives.mjs'
+import { action, el, kindLabel } from '../press/primitives.mjs'
 
 function toolbar(document) {
   const box = el(document, 'div', { className: 'delivery-tools' })
@@ -12,6 +12,12 @@ function toolbar(document) {
 
 function pill(document, text, warning) {
   return el(document, 'span', { className: warning ? 'state warning' : 'state', text })
+}
+
+const signoffStates = {
+  valid: ['签核有效', false],
+  retype: ['待重签', true],
+  removed: ['待撤回', true]
 }
 
 function renderApproval(document, value) {
@@ -31,12 +37,22 @@ function renderApproval(document, value) {
   if (value.signoffs.length) {
     const proofs = el(document, 'ul', { className: 'decision-list' })
     for (const proof of value.signoffs) {
-      const item = el(document, 'li', { attrs: { 'data-signoff': proof.id } })
+      const [label, warning] = signoffStates[proof.status] ?? signoffStates.removed
+      const item = el(document, 'li', {
+        attrs: { 'data-signoff': proof.id, 'data-state': proof.status }
+      })
       item.append(
         el(document, 'span', { text: proof.title }),
-        pill(document, proof.accepted ? '签核有效' : '待撤回', !proof.accepted),
+        pill(document, label, warning),
         action(document, 'revoke-signoff', '撤销', 'button small quiet', { 'data-item': proof.id })
       )
+      if (proof.status === 'retype') {
+        item.append(el(document, 'p', {
+          className: 'muted',
+          text: '旧凭证 · ' + kindLabel(proof.kind) + ' · ' + proof.stamp + ' · 签于 ' +
+            proof.revision + '；现为 ' + kindLabel(proof.currentKind) + '，核对后请重新签核'
+        }))
+      }
       proofs.append(item)
     }
     root.append(proofs)

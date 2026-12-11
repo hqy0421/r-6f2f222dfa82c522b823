@@ -4,6 +4,7 @@ import { baseEdition, rapidRevisions, revisions } from '../samples/tidal.mjs'
 import { findCard, printText, readEdition } from '../src/manuscript/edition.mjs'
 import { editionDelta, prepareRevision } from '../src/manuscript/revision.mjs'
 import { reviewRoutes, transcription } from '../src/delivery/documents.mjs'
+import { pressCheck, signoffList } from '../src/delivery/preflight.mjs'
 import { readerDifferences } from '../src/reader/controls.mjs'
 import { compareReports } from '../src/measure/compare.mjs'
 
@@ -92,4 +93,55 @@ test('comparison measures direct mutations and uses immediate write time as a ti
   })
   assert.equal(compareReports(report('incremental', 2, 3), report('rebuild', 6, 1)).mode, 'incremental')
   assert.equal(compareReports(report('incremental', 2, 3), report('rebuild', 2, 1)).mode, 'rebuild')
+})
+
+const signedDesk = proofs => ({ signoffs: new Map(proofs.map(proof => [proof.id, proof])) })
+const quietReport = {
+  mode: 'incremental',
+  measurements: { mutations: { added: 1, removed: 1, attributes: 0, text: 0 } }
+}
+
+test('a sign-off on the old card kind stays auditable but blocks delivery until re-signed', () => {
+  const converted = prepareRevision(opening, byId['convert-card'])
+  assert.equal(findCard(converted, 'glossary').card.kind, 'table')
+  const desk = signedDesk([{
+    id: 'glossary', title: '展签名词说明', kind: 'essay', stamp: '初校', revision: 'opening'
+  }])
+
+  const before = signoffList(desk, opening)[0]
+  assert.equal(before.status, 'valid')
+  assert.equal(before.accepted, true)
+
+  const stale = signoffList(desk, converted)[0]
+  assert.equal(stale.status, 'retype')
+  assert.equal(stale.accepted, false)
+  assert.equal(stale.currentKind, 'table')
+  assert.deepEqual(
+    [stale.kind, stale.stamp, stale.revision],
+    ['essay', '初校', 'opening'],
+    '旧凭证应原样保留以便核对'
+  )
+
+  const blocked = pressCheck(desk, converted, quietReport)
+  assert.equal(blocked.passed, false)
+  assert.ok(blocked.causes.some(cause => cause.category === '签核' && /待重签/.test(cause.text)))
+
+  desk.signoffs.set('glossary', {
+    id: 'glossary', title: '展签名词说明', kind: 'table', stamp: '初校', revision: 'convert-card'
+  })
+  const rechecked = pressCheck(desk, converted, quietReport)
+  assert.equal(signoffList(desk, converted)[0].status, 'valid')
+  assert.equal(rechecked.passed, true)
+})
+
+test('a sign-off for a card that left the edition still needs revocation', () => {
+  const desk = signedDesk([{
+    id: 'ghost', title: '已撤展签', kind: 'essay', stamp: '初校', revision: 'opening'
+  }])
+  const missing = signoffList(desk, opening)[0]
+  assert.equal(missing.status, 'removed')
+  assert.equal(missing.accepted, false)
+  const check = pressCheck(desk, opening, quietReport)
+  assert.equal(check.passed, false)
+  assert.ok(check.causes.some(cause => cause.category === '签核' && /撤回/.test(cause.text)))
 })
